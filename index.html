@@ -772,37 +772,51 @@
       container.querySelector('.tradingview-widget-container').appendChild(script);
     }
 
-    // ── LIVE price fetch via Yahoo Finance (no API key needed) ──
-    const fmt = n => (n != null ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+    // ── LIVE price data ──
+    const fmt = n => (n != null ? (+n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+    let prevPrice = null;
+    let retryCount = 0;
 
-    async function fetchMeta(symbol) {
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1m&range=1d`;
-      const r = await fetch(url);
+    // Proxies tried in order — first one that works is used for session
+    const PROXIES = [
+      u => `https://corsproxy.io/?${encodeURIComponent(u)}`,
+      u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+      u => `https://thingproxy.freeboard.io/fetch/${u}`,
+    ];
+    let activeProxy = 0;
+
+    // Yahoo Finance v7 quote — one call for all symbols
+    const SYMBOLS = 'XAUUSD=X,XAGUSD=X,XPTUSD=X,DX-Y.NYB';
+    const YF_URL  = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${SYMBOLS}&fields=regularMarketPrice,regularMarketOpen,regularMarketDayHigh,regularMarketDayLow,regularMarketPreviousClose,fiftyTwoWeekHigh,fiftyTwoWeekLow,regularMarketChangePercent,regularMarketChange`;
+
+    async function fetchQuotes() {
+      const proxy = PROXIES[activeProxy];
+      const r = await fetch(proxy(YF_URL), { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
-      return d?.chart?.result?.[0]?.meta;
+      const results = d?.quoteResponse?.result;
+      if (!results?.length) throw new Error('Empty response');
+      return results; // array of quote objects keyed by symbol
     }
 
-    let prevPrice = null;
+    function bySymbol(quotes, sym) {
+      return quotes.find(q => q.symbol === sym);
+    }
 
     async function loadLiveData() {
       try {
-        const [gold, silver, plat, dxy] = await Promise.allSettled([
-          fetchMeta('XAUUSD=X'),
-          fetchMeta('XAGUSD=X'),
-          fetchMeta('XPTUSD=X'),
-          fetchMeta('DX-Y.NYB')
-        ]);
+        const quotes = await fetchQuotes();
+        retryCount = 0;
 
-        if (gold.status === 'fulfilled' && gold.value) {
-          const m = gold.value;
-          const price = m.regularMarketPrice;
-          const prev  = m.chartPreviousClose ?? m.previousClose ?? price;
-          const chg   = price - prev;
-          const pct   = (chg / prev) * 100;
+        const gold = bySymbol(quotes, 'XAUUSD=X');
+        if (gold) {
+          const price = gold.regularMarketPrice;
+          const prev  = gold.regularMarketPreviousClose ?? price;
+          const chg   = gold.regularMarketChange ?? (price - prev);
+          const pct   = gold.regularMarketChangePercent ?? ((chg / prev) * 100);
           const isUp  = chg >= 0;
           const sign  = isUp ? '+' : '';
 
-          // Flash colour on tick change
           const priceEl = document.getElementById('priceMain');
           if (prevPrice !== null && price !== prevPrice) {
             priceEl.style.transition = 'color 0.25s';
@@ -813,40 +827,46 @@
 
           priceEl.textContent = fmt(price);
           document.getElementById('priceChange').innerHTML =
-            `<span class="${isUp ? 'change-up' : 'change-down'}">${sign}${fmt(chg)} &nbsp; ${sign}${pct.toFixed(2)}% TODAY</span>`;
+            `<span class="${isUp ? 'change-up' : 'change-down'}">${sign}${fmt(chg)} &nbsp; ${sign}${Math.abs(pct).toFixed(2)}% TODAY</span>`;
 
-          document.getElementById('statOpen').textContent  = fmt(m.regularMarketOpen   ?? m.open);
-          document.getElementById('statClose').textContent = fmt(m.chartPreviousClose  ?? m.previousClose);
-          document.getElementById('statHigh').textContent  = fmt(m.regularMarketDayHigh ?? m.dayHigh);
-          document.getElementById('statLow').textContent   = fmt(m.regularMarketDayLow  ?? m.dayLow);
-          document.getElementById('stat52h').textContent   = fmt(m.fiftyTwoWeekHigh);
-          document.getElementById('stat52l').textContent   = fmt(m.fiftyTwoWeekLow);
+          document.getElementById('statOpen').textContent  = fmt(gold.regularMarketOpen);
+          document.getElementById('statClose').textContent = fmt(gold.regularMarketPreviousClose);
+          document.getElementById('statHigh').textContent  = fmt(gold.regularMarketDayHigh);
+          document.getElementById('statLow').textContent   = fmt(gold.regularMarketDayLow);
+          document.getElementById('stat52h').textContent   = fmt(gold.fiftyTwoWeekHigh);
+          document.getElementById('stat52l').textContent   = fmt(gold.fiftyTwoWeekLow);
           document.title = `XAU/USD ${fmt(price)} · GoldTerm`;
         }
 
-        function renderRelated(result, elId) {
-          if (result.status !== 'fulfilled' || !result.value) return;
-          const m = result.value;
-          const p = m.regularMarketPrice;
-          const prev = m.chartPreviousClose ?? m.previousClose ?? p;
-          const pct = ((p - prev) / prev) * 100;
+        function renderRelated(sym, elId) {
+          const q = bySymbol(quotes, sym);
+          if (!q) return;
+          const pct  = q.regularMarketChangePercent ?? 0;
           const sign = pct >= 0 ? '+' : '';
           const cls  = pct >= 0 ? 'change-up' : 'change-down';
-          document.getElementById(elId).innerHTML = `<span class="${cls}">${sign}${pct.toFixed(2)}%</span>`;
+          document.getElementById(elId).innerHTML = `<span class="${cls}">${sign}${Math.abs(pct).toFixed(2)}%</span>`;
         }
-        renderRelated(silver, 'silver');
-        renderRelated(dxy,    'dxy');
-        renderRelated(plat,   'plat');
+        renderRelated('XAGUSD=X',  'silver');
+        renderRelated('DX-Y.NYB',  'dxy');
+        renderRelated('XPTUSD=X',  'plat');
 
         const now = new Date().toLocaleTimeString('en-IN', { timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false });
         const lu = document.getElementById('lastUpdate');
-        if (lu) lu.textContent = `UPDATED ${now}`;
+        if (lu) lu.textContent = `● UPDATED ${now}`;
 
       } catch(e) {
-        console.warn('Live fetch failed, retrying...', e);
-        const pc = document.getElementById('priceChange');
-        if (pc && !pc.querySelector('.change-up, .change-down'))
-          pc.innerHTML = `<span style="color:var(--text-dim);font-size:10px">Retrying live data…</span>`;
+        console.warn(`Proxy [${activeProxy}] failed:`, e.message);
+        // Try next proxy automatically
+        activeProxy = (activeProxy + 1) % PROXIES.length;
+        retryCount++;
+        if (retryCount <= PROXIES.length) {
+          setTimeout(loadLiveData, 1500); // quick retry with next proxy
+        } else {
+          const pc = document.getElementById('priceChange');
+          if (pc && !pc.querySelector('.change-up, .change-down'))
+            pc.innerHTML = `<span style="color:var(--red);font-size:10px">⚠ Data unavailable — retrying…</span>`;
+          retryCount = 0;
+        }
       }
     }
 
