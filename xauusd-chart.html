@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XAUUSD · Live Gold Chart</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --gold: #c9a84c;
+      --gold-light: #e8c96a;
+      --gold-dim: #7a6228;
+      --bg: #080a0e;
+      --bg2: #0d1017;
+      --bg3: #121620;
+      --surface: #161c26;
+      --border: #1e2736;
+      --text: #e8ecf2;
+      --text-dim: #5a6578;
+      --green: #26c97a;
+      --red: #f04f5e;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Grain overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.5;
+    }
+
+    /* ── Gold accent line ── */
+    .top-accent {
+      height: 2px;
+      background: linear-gradient(90deg, transparent 0%, var(--gold-dim) 20%, var(--gold) 50%, var(--gold-dim) 80%, transparent 100%);
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 0 28px;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+      position: relative;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, var(--gold-dim), var(--gold));
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+
+    .logo-text {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text);
+    }
+
+    .logo-text span {
+      color: var(--gold);
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .live-dot {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+      letter-spacing: 0.05em;
+    }
+
+    .live-dot::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .market-status {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--green);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: rgba(38,201,122,0.08);
+      border: 1px solid rgba(38,201,122,0.2);
+      padding: 4px 10px;
+      border-radius: 3px;
+    }
+
+    /* ── Ticker tape ── */
+    .ticker-wrap {
+      background: var(--bg3);
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+      height: 38px;
+    }
+
+    /* ── Main layout ── */
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      gap: 0;
+      height: calc(100vh - 99px);
+    }
+
+    /* ── Chart area ── */
+    .chart-area {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+    }
+
+    /* ── Chart toolbar ── */
+    .chart-toolbar {
+      height: 50px;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+    }
+
+    .symbol-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-right: 20px;
+      margin-right: 20px;
+      border-right: 1px solid var(--border);
+    }
+
+    .symbol-name {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+
+    .symbol-sub {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    .tf-group {
+      display: flex;
+      gap: 2px;
+    }
+
+    .tf-btn {
+      background: none;
+      border: 1px solid transparent;
+      color: var(--text-dim);
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+      letter-spacing: 0.03em;
+    }
+
+    .tf-btn:hover {
+      color: var(--text);
+      background: var(--surface);
+      border-color: var(--border);
+    }
+
+    .tf-btn.active {
+      color: var(--gold);
+      background: rgba(201,168,76,0.1);
+      border-color: rgba(201,168,76,0.3);
+    }
+
+    .chart-type-group {
+      display: flex;
+      gap: 2px;
+      margin-left: 16px;
+      padding-left: 16px;
+      border-left: 1px solid var(--border);
+    }
+
+    .tv-chart {
+      flex: 1;
+      background: var(--bg);
+    }
+
+    .tv-chart iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg2);
+      overflow-y: auto;
+    }
+
+    .sidebar::-webkit-scrollbar { width: 4px; }
+    .sidebar::-webkit-scrollbar-track { background: transparent; }
+    .sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── Price card ── */
+    .price-card {
+      padding: 22px 20px 18px;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .price-card::before {
+      content: 'XAU/USD';
+      position: absolute;
+      right: -10px;
+      top: 10px;
+      font-size: 48px;
+      font-weight: 800;
+      color: rgba(201,168,76,0.04);
+      letter-spacing: -2px;
+      pointer-events: none;
+    }
+
+    .price-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .price-main {
+      font-family: 'Space Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--gold-light);
+      letter-spacing: -0.02em;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+
+    .price-change {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+    }
+
+    .change-up { color: var(--green); }
+    .change-down { color: var(--red); }
+
+    /* ── Stats grid ── */
+    .stats-section {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-title {
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat-item {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .stat-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* ── Trend indicator ── */
+    .trend-section {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .trend-bar-wrap {
+      background: var(--bg3);
+      border-radius: 3px;
+      height: 6px;
+      overflow: hidden;
+      margin: 10px 0 6px;
+    }
+
+    .trend-bar-fill {
+      height: 100%;
+      width: 62%;
+      background: linear-gradient(90deg, var(--gold-dim), var(--gold));
+      border-radius: 3px;
+      position: relative;
+    }
+
+    .trend-labels {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      color: var(--text-dim);
+    }
+
+    /* ── Mini ticker ── */
+    .related-section {
+      padding: 16px 20px;
+    }
+
+    .related-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .related-item:last-child { border-bottom: none; }
+
+    .related-name {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .related-sub {
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .related-price {
+      text-align: right;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+    }
+
+    .related-change {
+      font-size: 10px;
+      margin-top: 2px;
+    }
+
+    /* ── Footer ── */
+    footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 28px;
+      background: var(--bg2);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 20px;
+      z-index: 100;
+    }
+
+    .footer-note {
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      color: var(--text-dim);
+      letter-spacing: 0.05em;
+    }
+
+    .footer-note span {
+      color: var(--gold-dim);
+    }
+
+    @media (max-width: 768px) {
+      .main {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        display: none;
+      }
+      .chart-type-group {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-accent"></div>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">⬡</div>
+      <div>
+        <div class="logo-text">GOLD<span>TERM</span></div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="live-dot">LIVE FEED</div>
+      <div class="market-status" id="marketStatus">MARKET OPEN</div>
+    </div>
+  </header>
+
+  <!-- TradingView Ticker Tape -->
+  <div class="ticker-wrap">
+    <div class="tradingview-widget-container" style="height:38px;">
+      <div class="tradingview-widget-container__widget"></div>
+      <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>
+      {
+        "symbols": [
+          {"proName":"TVC:GOLD","title":"XAU/USD"},
+          {"proName":"TVC:SILVER","title":"XAG/USD"},
+          {"proName":"OANDA:XPTUSD","title":"XPT/USD"},
+          {"proName":"TVC:DXY","title":"DXY"},
+          {"proName":"OANDA:XAUEUR","title":"XAU/EUR"},
+          {"proName":"OANDA:XAUGBP","title":"XAU/GBP"}
+        ],
+        "showSymbolLogo": false,
+        "isTransparent": true,
+        "displayMode": "adaptive",
+        "colorTheme": "dark",
+        "locale": "en"
+      }
+      </script>
+    </div>
+  </div>
+
+  <!-- Main Grid -->
+  <div class="main">
+
+    <!-- Chart Area -->
+    <div class="chart-area">
+      <div class="chart-toolbar">
+        <div class="symbol-badge">
+          <div>
+            <div class="symbol-name">XAU/USD</div>
+            <div class="symbol-sub">SPOT GOLD · USD</div>
+          </div>
+        </div>
+
+        <div class="tf-group" id="tfGroup">
+          <button class="tf-btn" data-interval="1">1m</button>
+          <button class="tf-btn" data-interval="5">5m</button>
+          <button class="tf-btn" data-interval="15">15m</button>
+          <button class="tf-btn" data-interval="60">1H</button>
+          <button class="tf-btn active" data-interval="240">4H</button>
+          <button class="tf-btn" data-interval="D">1D</button>
+          <button class="tf-btn" data-interval="W">1W</button>
+        </div>
+
+        <div class="chart-type-group">
+          <button class="tf-btn active" id="btnCandle" onclick="setChartStyle('1')">Candles</button>
+          <button class="tf-btn" id="btnLine" onclick="setChartStyle('3')">Line</button>
+          <button class="tf-btn" id="btnBar" onclick="setChartStyle('0')">Bars</button>
+        </div>
+      </div>
+
+      <!-- TradingView Advanced Chart -->
+      <div class="tv-chart" id="tvChart">
+        <div class="tradingview-widget-container" style="height:100%;width:100%">
+          <div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div>
+          <div class="tradingview-widget-copyright"></div>
+          <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+          {
+            "autosize": true,
+            "symbol": "TVC:GOLD",
+            "interval": "240",
+            "timezone": "Asia/Kolkata",
+            "theme": "dark",
+            "style": "1",
+            "locale": "en",
+            "backgroundColor": "rgba(8, 10, 14, 1)",
+            "gridColor": "rgba(30, 39, 54, 0.5)",
+            "hide_top_toolbar": false,
+            "hide_legend": false,
+            "allow_symbol_change": true,
+            "save_image": true,
+            "calendar": false,
+            "hide_volume": false,
+            "studies": ["STD;RSI","STD;MACD"],
+            "support_host": "https://www.tradingview.com"
+          }
+          </script>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+
+      <!-- Price Card -->
+      <div class="price-card">
+        <div class="price-label">Spot Price</div>
+        <div class="price-main" id="priceMain">—</div>
+        <div class="price-change" id="priceChange">
+          <span style="color:var(--text-dim)">Loading live data...</span>
+        </div>
+      </div>
+
+      <!-- Stats Grid -->
+      <div class="stats-section">
+        <div class="section-title">Session Stats</div>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-label">Open</div>
+            <div class="stat-value" id="statOpen">—</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Prev Close</div>
+            <div class="stat-value" id="statClose">—</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Day High</div>
+            <div class="stat-value" id="statHigh" style="color:var(--green)">—</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Day Low</div>
+            <div class="stat-value" id="statLow" style="color:var(--red)">—</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">52W High</div>
+            <div class="stat-value" id="stat52h">—</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">52W Low</div>
+            <div class="stat-value" id="stat52l">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trend -->
+      <div class="trend-section">
+        <div class="section-title">Sentiment</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <span style="font-size:12px;font-weight:700;color:var(--gold)">BULLISH</span>
+          <span style="font-family:'Space Mono',monospace;font-size:11px;color:var(--text-dim)">62%</span>
+        </div>
+        <div class="trend-bar-wrap">
+          <div class="trend-bar-fill"></div>
+        </div>
+        <div class="trend-labels">
+          <span>SELL</span>
+          <span>NEUTRAL</span>
+          <span>BUY</span>
+        </div>
+      </div>
+
+      <!-- Related Markets -->
+      <div class="related-section">
+        <div class="section-title">Related Markets</div>
+
+        <div class="related-item">
+          <div>
+            <div class="related-name">XAG/USD</div>
+            <div class="related-sub">Spot Silver</div>
+          </div>
+          <div class="related-price">
+            <div>—</div>
+            <div class="related-change change-up" id="silver">—</div>
+          </div>
+        </div>
+
+        <div class="related-item">
+          <div>
+            <div class="related-name">DXY</div>
+            <div class="related-sub">Dollar Index</div>
+          </div>
+          <div class="related-price">
+            <div>—</div>
+            <div class="related-change" id="dxy">—</div>
+          </div>
+        </div>
+
+        <div class="related-item">
+          <div>
+            <div class="related-name">XPT/USD</div>
+            <div class="related-sub">Spot Platinum</div>
+          </div>
+          <div class="related-price">
+            <div>—</div>
+            <div class="related-change" id="plat">—</div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <footer>
+    <div class="footer-note">Data provided by <span>TradingView</span></div>
+    <div class="footer-note">Timezone: <span id="tzDisplay">Asia/Kolkata</span></div>
+    <div class="footer-note" id="clockDisplay"></div>
+    <div class="footer-note" id="lastUpdate" style="color:var(--gold-dim)"></div>
+    <div class="footer-note" style="margin-left:auto">⚠ For informational purposes only · Not financial advice</div>
+  </footer>
+
+  <!-- TradingView Mini Widget for price data -->
+  <div style="display:none" id="priceWidget">
+    <div class="tradingview-widget-container">
+      <div class="tradingview-widget-container__widget"></div>
+      <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-single-quote.js" async>
+      {
+        "symbol": "TVC:GOLD",
+        "width": "100%",
+        "colorTheme": "dark",
+        "isTransparent": true,
+        "locale": "en"
+      }
+      </script>
+    </div>
+  </div>
+
+  <script>
+    // ── Clock ──
+    function updateClock() {
+      const now = new Date();
+      const s = now.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      });
+      document.getElementById('clockDisplay').textContent = 'IST ' + s;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ── Market status ──
+    function updateMarketStatus() {
+      const now = new Date();
+      const utcDay = now.getUTCDay();
+      const utcHour = now.getUTCHours();
+      const isWeekend = utcDay === 0 || utcDay === 6;
+      const el = document.getElementById('marketStatus');
+      if (isWeekend) {
+        el.textContent = 'MARKET CLOSED';
+        el.style.color = 'var(--red)';
+        el.style.background = 'rgba(240,79,94,0.08)';
+        el.style.borderColor = 'rgba(240,79,94,0.2)';
+      } else {
+        el.textContent = 'MARKET OPEN';
+      }
+    }
+    updateMarketStatus();
+
+    // ── Timeframe switcher ──
+    const tfBtns = document.querySelectorAll('.tf-btn[data-interval]');
+    tfBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tfBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        // Rebuild TradingView widget with new interval
+        const interval = btn.getAttribute('data-interval');
+        rebuildChart(interval, currentStyle);
+      });
+    });
+
+    // ── Chart style ──
+    let currentStyle = '1';
+    let currentInterval = '240';
+
+    function setChartStyle(style) {
+      currentStyle = style;
+      document.getElementById('btnCandle').classList.remove('active');
+      document.getElementById('btnLine').classList.remove('active');
+      document.getElementById('btnBar').classList.remove('active');
+      if (style === '1') document.getElementById('btnCandle').classList.add('active');
+      if (style === '3') document.getElementById('btnLine').classList.add('active');
+      if (style === '0') document.getElementById('btnBar').classList.add('active');
+      const activeBtn = document.querySelector('.tf-btn[data-interval].active');
+      if (activeBtn) currentInterval = activeBtn.getAttribute('data-interval');
+      rebuildChart(currentInterval, style);
+    }
+
+    function rebuildChart(interval, style) {
+      const container = document.getElementById('tvChart');
+      container.innerHTML = `
+        <div class="tradingview-widget-container" style="height:100%;width:100%">
+          <div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div>
+          <div class="tradingview-widget-copyright"></div>
+        </div>
+      `;
+      const script = document.createElement('script');
+      script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+      script.async = true;
+      script.type = 'text/javascript';
+      script.text = JSON.stringify({
+        autosize: true,
+        symbol: "TVC:GOLD",
+        interval: interval,
+        timezone: "Asia/Kolkata",
+        theme: "dark",
+        style: style,
+        locale: "en",
+        backgroundColor: "rgba(8, 10, 14, 1)",
+        gridColor: "rgba(30, 39, 54, 0.5)",
+        hide_top_toolbar: false,
+        hide_legend: false,
+        allow_symbol_change: true,
+        save_image: true,
+        calendar: false,
+        hide_volume: false,
+        studies: ["STD;RSI","STD;MACD"],
+        support_host: "https://www.tradingview.com"
+      });
+      container.querySelector('.tradingview-widget-container').appendChild(script);
+    }
+
+    // ── LIVE price fetch via Yahoo Finance (no API key needed) ──
+    const fmt = n => (n != null ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+
+    async function fetchMeta(symbol) {
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1m&range=1d`;
+      const r = await fetch(url);
+      const d = await r.json();
+      return d?.chart?.result?.[0]?.meta;
+    }
+
+    let prevPrice = null;
+
+    async function loadLiveData() {
+      try {
+        const [gold, silver, plat, dxy] = await Promise.allSettled([
+          fetchMeta('XAUUSD=X'),
+          fetchMeta('XAGUSD=X'),
+          fetchMeta('XPTUSD=X'),
+          fetchMeta('DX-Y.NYB')
+        ]);
+
+        if (gold.status === 'fulfilled' && gold.value) {
+          const m = gold.value;
+          const price = m.regularMarketPrice;
+          const prev  = m.chartPreviousClose ?? m.previousClose ?? price;
+          const chg   = price - prev;
+          const pct   = (chg / prev) * 100;
+          const isUp  = chg >= 0;
+          const sign  = isUp ? '+' : '';
+
+          // Flash colour on tick change
+          const priceEl = document.getElementById('priceMain');
+          if (prevPrice !== null && price !== prevPrice) {
+            priceEl.style.transition = 'color 0.25s';
+            priceEl.style.color = isUp ? 'var(--green)' : 'var(--red)';
+            setTimeout(() => { priceEl.style.color = 'var(--gold-light)'; }, 700);
+          }
+          prevPrice = price;
+
+          priceEl.textContent = fmt(price);
+          document.getElementById('priceChange').innerHTML =
+            `<span class="${isUp ? 'change-up' : 'change-down'}">${sign}${fmt(chg)} &nbsp; ${sign}${pct.toFixed(2)}% TODAY</span>`;
+
+          document.getElementById('statOpen').textContent  = fmt(m.regularMarketOpen   ?? m.open);
+          document.getElementById('statClose').textContent = fmt(m.chartPreviousClose  ?? m.previousClose);
+          document.getElementById('statHigh').textContent  = fmt(m.regularMarketDayHigh ?? m.dayHigh);
+          document.getElementById('statLow').textContent   = fmt(m.regularMarketDayLow  ?? m.dayLow);
+          document.getElementById('stat52h').textContent   = fmt(m.fiftyTwoWeekHigh);
+          document.getElementById('stat52l').textContent   = fmt(m.fiftyTwoWeekLow);
+          document.title = `XAU/USD ${fmt(price)} · GoldTerm`;
+        }
+
+        function renderRelated(result, elId) {
+          if (result.status !== 'fulfilled' || !result.value) return;
+          const m = result.value;
+          const p = m.regularMarketPrice;
+          const prev = m.chartPreviousClose ?? m.previousClose ?? p;
+          const pct = ((p - prev) / prev) * 100;
+          const sign = pct >= 0 ? '+' : '';
+          const cls  = pct >= 0 ? 'change-up' : 'change-down';
+          document.getElementById(elId).innerHTML = `<span class="${cls}">${sign}${pct.toFixed(2)}%</span>`;
+        }
+        renderRelated(silver, 'silver');
+        renderRelated(dxy,    'dxy');
+        renderRelated(plat,   'plat');
+
+        const now = new Date().toLocaleTimeString('en-IN', { timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false });
+        const lu = document.getElementById('lastUpdate');
+        if (lu) lu.textContent = `UPDATED ${now}`;
+
+      } catch(e) {
+        console.warn('Live fetch failed, retrying...', e);
+        const pc = document.getElementById('priceChange');
+        if (pc && !pc.querySelector('.change-up, .change-down'))
+          pc.innerHTML = `<span style="color:var(--text-dim);font-size:10px">Retrying live data…</span>`;
+      }
+    }
+
+    loadLiveData();
+    setInterval(loadLiveData, 10000);
+  </script>
+</body>
+</html>
